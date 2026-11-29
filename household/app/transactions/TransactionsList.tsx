@@ -5,7 +5,7 @@ import Link from "next/link";
 import ReimbursementShortcut from "../../components/ReimbursementShortcut";
 import type { Category } from "../../lib/categories";
 import type { Transaction, TransactionWithRequester } from "../../lib/mock-data";
-import { getReimbursementRequester, HOUSEHOLD_MEMBER_LABELS, reimbursementRequesterLabel } from "../../lib/reimbursement";
+import { getReimbursementRequester, HOUSEHOLD_MEMBER_LABELS, reimbursementRecipientLabel } from "../../lib/reimbursement";
 
 const PERSON_LABEL = { ...HOUSEHOLD_MEMBER_LABELS, joint: "Joint Account" } as const;
 const PERSON_BADGE: Record<keyof typeof PERSON_LABEL, string> = {
@@ -247,7 +247,7 @@ function TxnRow({ txn, category }: { txn: TransactionWithRequester; category: Ca
               ))}
             {isJoint && (
               <span className="text-xs font-medium text-ink-soft">
-                {reimbursementRequesterLabel(requester)}
+                {reimbursementRecipientLabel(requester)}
               </span>
             )}
             {txn.createdBy && txn.createdBy !== requester && (

@@ -147,9 +147,9 @@ test('queue renders requesters, full dates, amounts, accessible actions and empt
     categories: [{ id: 'food', name: 'Food', icon: '🍎' }],
   }));
   assert.match(html, /Jan 2, 2025/);
-  assert.match(html, /Groceries[\s\S]*?Requested by Adel[\s\S]*?<\/article>/);
-  assert.match(html, /Lunch[\s\S]*?Requested by Daniel[\s\S]*?<\/article>/);
-  assert.match(html, /Dinner[\s\S]*?Requester unknown[\s\S]*?<\/article>/);
+  assert.match(html, /Groceries[\s\S]*?Reimbursement for Adel[\s\S]*?<\/article>/);
+  assert.match(html, /Lunch[\s\S]*?Reimbursement for Daniel[\s\S]*?<\/article>/);
+  assert.match(html, /Dinner[\s\S]*?Recipient unknown[\s\S]*?<\/article>/);
   assert.match(html, /Mark reimbursed/);
   assert.match(html, /Rp 1000/);
   assert.match(html, /aria-busy="false"/);
@@ -177,8 +177,8 @@ test('transactions show the requester of paid and pending joint rows separately 
     today,
     monthDate: today,
   }));
-  assert.match(html, /✓ Reimbursed<\/span>.*Requested by Adel/);
+  assert.match(html, /✓ Reimbursed<\/span>.*Reimbursement for Adel/);
   assert.match(html, /Logged by.*Daniel/);
-  assert.match(html, /Requested by Daniel/);
-  assert.match(html, /Requester unknown/);
+  assert.match(html, /Reimbursement for Daniel/);
+  assert.match(html, /Recipient unknown/);
 });

@@ -98,7 +98,7 @@ export default function EditTransactionSheet({
       return;
     }
     if (requesterRequired && !reimbursementRequester) {
-      setError("Select who requested the reimbursement.");
+      setError("Select who should receive the reimbursement.");
       return;
     }
 

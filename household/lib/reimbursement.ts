@@ -6,6 +6,6 @@ export function getReimbursementRequester(transaction: Pick<TransactionWithReque
   return transaction.reimbursementRequester ?? transaction.createdBy;
 }
 
-export function reimbursementRequesterLabel(requester: HouseholdMember | null) {
-  return requester ? `Requested by ${HOUSEHOLD_MEMBER_LABELS[requester]}` : "Requester unknown";
+export function reimbursementRecipientLabel(recipient: HouseholdMember | null) {
+  return recipient ? `Reimbursement for ${HOUSEHOLD_MEMBER_LABELS[recipient]}` : "Recipient unknown";
 }

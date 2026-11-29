@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import type { TransactionWithRequester } from "../../lib/mock-data";
 import type { Category } from "../../lib/categories";
-import { getReimbursementRequester, reimbursementRequesterLabel } from "../../lib/reimbursement";
+import { getReimbursementRequester, reimbursementRecipientLabel } from "../../lib/reimbursement";
 import { formatIDR } from "../../lib/settlement";
 import { setReimbursed } from "./actions";
 
@@ -92,7 +92,7 @@ export default function ReimbursementQueue({ transactions, categories }: {
                       <div className="mt-1 text-xs text-gray"><time dateTime={transaction.date}>{fullDate(transaction.date)}</time> · {category?.name ?? "Uncategorized"}</div>
                       <div className="mt-2 break-words font-mono text-sm font-medium text-ink">{formatIDR(transaction.amount)}</div>
                       <p className="mt-1 text-xs font-medium text-ink-soft">
-                        {reimbursementRequesterLabel(getReimbursementRequester(transaction))}
+                        {reimbursementRecipientLabel(getReimbursementRequester(transaction))}
                       </p>
                       <button type="button" disabled={saving} onClick={() => save(transaction)} className="mt-3 min-h-11 rounded-full border-[0.5px] border-gray-line px-4 py-2 text-xs font-medium text-terracotta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50">
                         {saving && pendingId === transaction.id ? "Saving…" : "Mark reimbursed"}

@@ -96,7 +96,7 @@ export default function AddTransactionSheet({ categories, currentMember }: {
       return;
     }
     if (paidBy === "joint" && !reimbursementRequester) {
-      setError("Select who requested the reimbursement.");
+      setError("Select who should receive the reimbursement.");
       return;
     }
 
