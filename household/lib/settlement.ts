@@ -6,7 +6,7 @@ export type Settlement = {
   amount: number;
 };
 
-function danielShare(txn: Transaction): number {
+export function danielShare(txn: Pick<Transaction, "amount" | "splitDaniel">): number {
   return Math.round((txn.amount * txn.splitDaniel) / 100);
 }
 

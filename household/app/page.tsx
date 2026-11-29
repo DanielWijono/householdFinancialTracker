@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { carBalanceLabel, summarizeCarLedger } from "../lib/car";
 import type { Category } from "../lib/categories";
 import type { Budget, Goal, HouseholdMember, Transaction } from "../lib/mock-data";
 import {
@@ -10,6 +11,7 @@ import {
   type MemberSpending,
 } from "../lib/settlement";
 import { createClient } from "../lib/supabase/server";
+import { getCarLedger } from "../lib/supabase/car";
 import { getDashboardData } from "../lib/supabase/queries";
 import ReimbursementShortcut from "../components/ReimbursementShortcut";
 import { getAwaitingReimbursements } from "../lib/supabase/queries";
@@ -66,9 +68,10 @@ export default async function Dashboard({
   const isCurrentMonth =
     monthDate.getFullYear() === today.getFullYear() && monthDate.getMonth() === today.getMonth();
   const supabase = await createClient();
-  const [{ categories, transactions, budgets, goals }, awaiting] = await Promise.all([
-    getDashboardData(supabase, monthDate), getAwaitingReimbursements(supabase),
+  const [{ categories, transactions, budgets, goals }, awaiting, carLedger] = await Promise.all([
+    getDashboardData(supabase, monthDate), getAwaitingReimbursements(supabase), getCarLedger(supabase).catch(() => null),
   ]);
+  const car = carLedger && summarizeCarLedger(carLedger);
 
   function categoryOf(id: string) {
     return categories.find((c) => c.id === id)!;
@@ -136,6 +139,30 @@ export default async function Dashboard({
           categoryOf={categoryOf}
         />
       ))}
+
+      <Link href="/car" prefetch={false} className="mx-5 mb-5 grid grid-cols-[minmax(0,1fr)_0.75rem] items-start gap-x-3 rounded-card border-[0.5px] border-gray-line bg-card px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-ink">Car</p>
+            <p className="mt-1 text-xs text-ink-soft">{car ? "Paid to date" : "Car records unavailable"}</p>
+          </div>
+          {car && (
+            <p className="ml-auto max-w-full break-words text-right font-mono text-base font-semibold text-ink min-[360px]:text-lg">
+              {formatIDR(car.totalPaid)}
+            </p>
+          )}
+        </div>
+        <span aria-hidden="true" className="text-center leading-7 text-ink-soft">›</span>
+        {car && (
+          <>
+            <span aria-hidden="true" className="col-span-2 mt-3 border-t border-gray-line" />
+            <div className="mt-2.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-soft">
+              <span>{carBalanceLabel(car.owedBy)}</span>
+              <span className="ml-auto max-w-full break-words text-right font-mono font-medium">{formatIDR(car.balance)}</span>
+            </div>
+          </>
+        )}
+      </Link>
 
       <ReimbursementShortcut transactions={awaiting} />
 
@@ -234,7 +261,7 @@ function MemberShareCard({ member, spending, categoryOf }: {
   const heading = (
     <>
       <span className="text-sm font-medium text-ink">{name}’s share</span>
-      <span className={`max-w-full break-words text-right font-mono text-lg font-semibold ${amountColor}`}>
+      <span className={`ml-auto max-w-full break-words text-right font-mono text-base font-semibold min-[360px]:text-lg ${amountColor}`}>
         {formatIDR(spending.total)}
       </span>
     </>
@@ -255,7 +282,7 @@ function MemberShareCard({ member, spending, categoryOf }: {
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           {heading}
         </span>
-        <span aria-hidden="true" className="shrink-0 text-ink-soft group-open:rotate-180">▾</span>
+        <span aria-hidden="true" className="w-3 shrink-0 text-center text-ink-soft group-open:rotate-180">▾</span>
       </summary>
       <div className="mx-5 border-t border-gray-line pb-3 pt-3">
         <p className="mb-1 text-xs text-ink-soft">Based on splits for payments by Daniel or Adel.</p>

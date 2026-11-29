@@ -3,24 +3,12 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReimbursementRequesterField from "../../components/ReimbursementRequesterField";
+import { TransactionAmount, TransactionCategory, TransactionPayer, TransactionSplit } from "../../components/TransactionEntryFields";
 import TransactionDateInput from "../../components/TransactionDateInput";
 import { getCategoryDefaultPayer, type Category } from "../../lib/categories";
 import type { HouseholdMember, Person } from "../../lib/mock-data";
 import { createClient } from "../../lib/supabase/client";
 import ScanReceiptButton from "./ScanReceiptButton";
-
-const PAID_BY_META: Record<Person, { label: string; letter: string; color: string }> = {
-  daniel: { label: "Daniel", letter: "D", color: "#0F6E56" },
-  adel: { label: "Adel", letter: "A", color: "#B4637A" },
-  joint: { label: "Joint Account", letter: "J", color: "#C9A227" },
-};
-
-const SPLIT_STEP = 5;
-
-function formatAmount(raw: string) {
-  if (!raw) return "0";
-  return new Intl.NumberFormat("id-ID").format(Number(raw));
-}
 
 function todayISO() {
   const d = new Date();
@@ -81,14 +69,6 @@ export default function AddTransactionSheet({ categories, currentMember }: {
     if (isDonation) {
       setSplitDaniel(p === "daniel" ? 100 : 0);
     }
-  }
-
-  function handleKeypad(key: string) {
-    if (key === "back") {
-      setAmount((a) => a.slice(0, -1));
-      return;
-    }
-    setAmount((a) => (a + key).slice(0, 12));
   }
 
   async function handleSave() {
@@ -153,112 +133,19 @@ export default function AddTransactionSheet({ categories, currentMember }: {
           <p className="-mt-2 mb-3 text-center text-[12px] text-terracotta">{scanHint}</p>
         )}
 
-        <div className="mb-5 text-center">
-          <div className="font-mono text-[15px] text-gray">Rp</div>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={formatAmount(amount)}
-            onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))}
-            className="w-full bg-transparent text-center font-mono text-[44px] font-semibold tracking-tight text-ink outline-none"
-            aria-label="Amount"
-          />
-        </div>
-
-        <Keypad onKey={handleKeypad} />
-
-        <div className="mb-2.5 mt-5 text-[11px] font-semibold uppercase tracking-wider text-gray">
-          Category
-        </div>
-        <div className="grid grid-cols-4 gap-2.5">
-          {categories.map((c) => {
-            const active = c.id === categoryId;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => selectCategory(c.id)}
-                className={`rounded-chip border px-1.5 py-3 text-center ${
-                  active
-                    ? "border-[1.5px] border-daniel bg-daniel-bg"
-                    : "border-[0.5px] border-gray-line bg-card"
-                }`}
-              >
-                <div className="mb-1 text-lg">{c.icon}</div>
-                <div className="text-[10.5px] font-medium text-ink-soft">{c.name}</div>
-              </button>
-            );
-          })}
-        </div>
+        <TransactionAmount amount={amount} setAmount={setAmount} />
+        <TransactionCategory categories={categories} value={categoryId} onChange={selectCategory} />
 
         {paidBy !== "joint" && !isGroceries && !isDonation && (
-          <>
-            <div className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-gray">
-              Split
-            </div>
-            <div className="rounded-card border-[0.5px] border-gray-line bg-card p-4">
-              <div className="mb-3 flex items-baseline justify-between">
-                <span className="text-[13px] font-medium text-ink">{category.name} split</span>
-                <span className="font-mono text-[12.5px]">
-                  <span className="font-semibold text-daniel">Daniel {splitDaniel}%</span>
-                  {" · "}
-                  <span className="font-semibold text-adel">Adel {splitAdel}%</span>
-                </span>
-              </div>
-
-              <div className="relative flex h-[18px] items-center">
-                <div
-                  className="pointer-events-none absolute inset-x-0 h-2.5 overflow-hidden rounded-full"
-                  style={{
-                    background: `linear-gradient(to right, #0F6E56 0%, #0F6E56 ${splitDaniel}%, #B4637A ${splitDaniel}%, #B4637A 100%)`,
-                  }}
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={SPLIT_STEP}
-                  value={splitDaniel}
-                  onChange={(e) => setSplitDaniel(Number(e.target.value))}
-                  className="relative w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:w-[18px] [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-ink [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:h-[18px] [&::-webkit-slider-thumb]:w-[18px] [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-ink [&::-webkit-slider-thumb]:bg-white"
-                  aria-label="Daniel split percentage"
-                />
-              </div>
-              <p className="mt-2 text-[11px] text-gray">Drag to override for this transaction only</p>
-            </div>
-          </>
+          <TransactionSplit label={`${category.name} split`} value={splitDaniel} onChange={setSplitDaniel} />
         )}
 
-        <div className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-gray">
-          Paid by
-        </div>
-        <div className="flex gap-2">
-          {(["daniel", "adel", "joint"] as Person[]).map((p) => {
-            const active = paidBy === p;
-            const disabled = (isGroceries && p !== "joint") || (isDonation && p === "joint");
-            const meta = PAID_BY_META[p];
-            return (
-              <button
-                key={p}
-                type="button"
-                disabled={disabled}
-                aria-pressed={active}
-                onClick={() => selectPaidBy(p)}
-                className={`flex flex-1 flex-col items-center justify-center gap-1.5 rounded-[12px] border bg-card px-2 py-3 text-[12px] font-medium ${
-                  active ? "border-[1.5px] border-ink" : "border-[0.5px] border-gray-line"
-                } ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
-              >
-                <span
-                  className="flex h-[18px] w-[18px] items-center justify-center rounded-full text-[9px] font-semibold text-white"
-                  style={{ background: meta.color }}
-                >
-                  {meta.letter}
-                </span>
-                {meta.label}
-              </button>
-            );
-          })}
-        </div>
+        <TransactionPayer
+          options={["daniel", "adel", "joint"]}
+          value={paidBy}
+          onChange={selectPaidBy}
+          isDisabled={(payer) => (isGroceries && payer !== "joint") || (isDonation && payer === "joint")}
+        />
         {paidBy === "joint" && (
           <>
             <p className="mt-2 text-[11px] text-gray">
@@ -334,24 +221,6 @@ export default function AddTransactionSheet({ categories, currentMember }: {
         </button>
         {error && <p role="alert" className="mt-2.5 text-center text-[12.5px] text-terracotta">{error}</p>}
       </div>
-    </div>
-  );
-}
-
-function Keypad({ onKey }: { onKey: (key: string) => void }) {
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "back"];
-  return (
-    <div className="grid grid-cols-3 gap-2">
-      {keys.map((k) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => onKey(k)}
-          className="rounded-chip bg-card py-3 font-mono text-lg text-ink"
-        >
-          {k === "back" ? "⌫" : k}
-        </button>
-      ))}
     </div>
   );
 }
