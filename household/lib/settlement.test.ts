@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Transaction } from "./mock-data";
-import { computeSettlement, computeSettlementByCategory } from "./settlement";
+import { computeMemberSpending, computeSettlement, computeSettlementByCategory } from "./settlement";
 
 let seq = 0;
 function txn(overrides: Partial<Transaction>): Transaction {
@@ -108,6 +108,70 @@ describe("computeSettlement", () => {
       // Daniel's share = round(5000.25) = 5000; Adel owes 10000.5 - 5000.
       expect(computeSettlement([t])).toEqual({ owedBy: "adel", amount: 5000.5 });
     });
+  });
+});
+
+describe("computeMemberSpending", () => {
+  it("groups each member's shares from either payer and sorts the categories by amount", () => {
+    const transactions = [
+      txn({ categoryId: "gym", amount: 150000, splitDaniel: 100, splitAdel: 0 }),
+      txn({ paidBy: "adel", amount: 200000 }),
+      txn({ amount: 100000, splitDaniel: 70, splitAdel: 30 }),
+      txn({ paidBy: "joint", amount: 500000, reimbursed: true }),
+      txn({ categoryId: "skincare", paidBy: "adel", splitDaniel: 0, splitAdel: 100 }),
+    ];
+
+    expect(computeMemberSpending(transactions, "daniel")).toEqual({
+      total: 320000,
+      byCategory: [
+        { categoryId: "dining", amount: 170000 },
+        { categoryId: "gym", amount: 150000 },
+      ],
+    });
+    expect(computeMemberSpending(transactions, "adel")).toEqual({
+      total: 230000,
+      byCategory: [
+        { categoryId: "dining", amount: 130000 },
+        { categoryId: "skincare", amount: 100000 },
+      ],
+    });
+  });
+
+  it("assigns Adel the remaining rupiah on each transaction", () => {
+    const transactions = [txn({ amount: 101 }), txn({ amount: 101 })];
+
+    expect(computeMemberSpending(transactions, "daniel")).toEqual({
+      total: 102, byCategory: [{ categoryId: "dining", amount: 102 }],
+    });
+    expect(computeMemberSpending(transactions, "adel")).toEqual({
+      total: 100, byCategory: [{ categoryId: "dining", amount: 100 }],
+    });
+  });
+
+  it("uses whole rupiah for Adel when stored amounts have decimals", () => {
+    const transactions = [
+      txn({ amount: 10.8, splitDaniel: 100, splitAdel: 0 }),
+      txn({ amount: 100.5, splitDaniel: 0, splitAdel: 100 }),
+    ];
+
+    expect(computeMemberSpending(transactions, "adel")).toEqual({
+      total: 101, byCategory: [{ categoryId: "dining", amount: 101 }],
+    });
+  });
+
+  it("returns a zero total when the month has no spending attributed to Daniel", () => {
+    const empty = { total: 0, byCategory: [] };
+
+    expect(computeMemberSpending([], "daniel")).toEqual(empty);
+    expect(computeMemberSpending([
+      txn({ paidBy: "joint" }),
+      txn({ paidBy: "adel", splitDaniel: 0, splitAdel: 100 }),
+      txn({ paidBy: "adel", amount: 0.5 }),
+    ], "daniel")).toEqual(empty);
+    expect(computeMemberSpending([
+      txn({ paidBy: "joint" }),
+      txn({ splitDaniel: 100, splitAdel: 0 }),
+    ], "adel")).toEqual(empty);
   });
 });
 

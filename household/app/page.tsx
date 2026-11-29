@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type { Category } from "../lib/categories";
-import type { Budget, Goal, Transaction } from "../lib/mock-data";
+import type { Budget, Goal, HouseholdMember, Transaction } from "../lib/mock-data";
 import {
+  computeMemberSpending,
   computeSettlement,
   computeSettlementByCategory,
   formatIDR,
   type CategorySettlement,
+  type MemberSpending,
 } from "../lib/settlement";
 import { createClient } from "../lib/supabase/server";
 import { getDashboardData } from "../lib/supabase/queries";
@@ -126,6 +128,15 @@ export default async function Dashboard({
         )}
       </header>
 
+      {(["daniel", "adel"] as const).map((member) => (
+        <MemberShareCard
+          key={`${monthParam(monthDate)}-${member}`}
+          member={member}
+          spending={computeMemberSpending(transactions, member)}
+          categoryOf={categoryOf}
+        />
+      ))}
+
       <ReimbursementShortcut transactions={awaiting} />
 
       <SettlementCard
@@ -209,6 +220,55 @@ export default async function Dashboard({
         + Add transaction
       </Link>
     </div>
+  );
+}
+
+function MemberShareCard({ member, spending, categoryOf }: {
+  member: HouseholdMember;
+  spending: MemberSpending;
+  categoryOf: (id: string) => Category;
+}) {
+  const cardClass = "mx-5 mb-5 rounded-card border-[0.5px] border-gray-line bg-card";
+  const name = PERSON_LABEL[member];
+  const amountColor = member === "daniel" ? "text-daniel" : "text-[#88465C]";
+  const heading = (
+    <>
+      <span className="text-sm font-medium text-ink">{name}’s share</span>
+      <span className={`max-w-full break-words text-right font-mono text-lg font-semibold ${amountColor}`}>
+        {formatIDR(spending.total)}
+      </span>
+    </>
+  );
+
+  if (spending.byCategory.length === 0) {
+    return (
+      <div className={`${cardClass} px-5 py-4`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">{heading}</div>
+        <p className="mt-1 text-xs text-ink-soft">No spending for {name} this month</p>
+      </div>
+    );
+  }
+
+  return (
+    <details className={`group ${cardClass}`}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-card px-5 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          {heading}
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-ink-soft group-open:rotate-180">▾</span>
+      </summary>
+      <div className="mx-5 border-t border-gray-line pb-3 pt-3">
+        <p className="mb-1 text-xs text-ink-soft">Based on splits for payments by Daniel or Adel.</p>
+        <dl aria-label="Spending by category" className="divide-y divide-gray-line">
+          {spending.byCategory.map(({ categoryId, amount }) => (
+            <div key={categoryId} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm">
+              <dt className="min-w-0 break-words text-ink">{categoryOf(categoryId).name}</dt>
+              <dd className="max-w-full break-words text-right font-mono text-ink">{formatIDR(amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </details>
   );
 }
 
