@@ -1,6 +1,8 @@
 // Mock category data until Supabase `categories` table is wired up.
 // Shape mirrors the CLAUDE.md data model: default_split_daniel / default_split_adel sum to 100.
 
+import type { Person } from "./mock-data";
+
 export type Category = {
   id: string;
   name: string;
@@ -9,6 +11,21 @@ export type Category = {
   defaultSplitAdel: number;
   isPersonal: boolean;
 };
+
+export function getCategoryDefaultPayer(name: string): Person | undefined {
+  switch (name) {
+    case "Groceries":
+      return "joint";
+    case "Gift Daniel":
+    case "Learning Daniel":
+    case "Transport Daniel":
+      return "daniel";
+    case "Gift Adel":
+    case "Learning Adel":
+    case "Transport Adel":
+      return "adel";
+  }
+}
 
 export const categories: Category[] = [
   { id: "groceries", name: "Groceries", icon: "🛒", defaultSplitDaniel: 50, defaultSplitAdel: 50, isPersonal: false },

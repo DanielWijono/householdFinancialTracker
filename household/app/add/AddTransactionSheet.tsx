@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReimbursementRequesterField from "../../components/ReimbursementRequesterField";
-import type { Category } from "../../lib/categories";
+import TransactionDateInput from "../../components/TransactionDateInput";
+import { getCategoryDefaultPayer, type Category } from "../../lib/categories";
 import type { HouseholdMember, Person } from "../../lib/mock-data";
 import { createClient } from "../../lib/supabase/client";
 import ScanReceiptButton from "./ScanReceiptButton";
@@ -36,7 +37,7 @@ export default function AddTransactionSheet({ categories, currentMember }: {
   const [categoryId, setCategoryId] = useState(categories[0].id);
   const [splitDaniel, setSplitDaniel] = useState(categories[0].defaultSplitDaniel);
   const [paidBy, setPaidBy] = useState<Person>(
-    categories[0].name === "Groceries" ? "joint" : "daniel",
+    getCategoryDefaultPayer(categories[0].name) ?? "daniel",
   );
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayISO());
@@ -60,8 +61,10 @@ export default function AddTransactionSheet({ categories, currentMember }: {
     setCategoryId(id);
     const cat = categories.find((c) => c.id === id)!;
     setSplitDaniel(cat.defaultSplitDaniel);
-    if (cat.name === "Groceries") {
-      setPaidBy("joint");
+    const defaultPayer = getCategoryDefaultPayer(cat.name);
+    if (defaultPayer) {
+      setPaidBy(defaultPayer);
+      if (defaultPayer !== "joint") setReimbursed(false);
     } else if (cat.name === "Donation") {
       setPaidBy((p) => {
         const next = p === "joint" ? "daniel" : p;
@@ -239,6 +242,7 @@ export default function AddTransactionSheet({ categories, currentMember }: {
                 key={p}
                 type="button"
                 disabled={disabled}
+                aria-pressed={active}
                 onClick={() => selectPaidBy(p)}
                 className={`flex flex-1 flex-col items-center justify-center gap-1.5 rounded-[12px] border bg-card px-2 py-3 text-[12px] font-medium ${
                   active ? "border-[1.5px] border-ink" : "border-[0.5px] border-gray-line"
@@ -289,27 +293,25 @@ export default function AddTransactionSheet({ categories, currentMember }: {
               </span>
             </button>
             {reimbursed && (
-              <input
-                type="date"
+              <TransactionDateInput
                 value={reimbursedDate}
                 max={todayISO()}
                 onChange={(e) => setReimbursedDate(e.target.value)}
                 aria-label="Reimbursed date"
-                className="mt-2 w-full rounded-[12px] border-[0.5px] border-gray-line bg-card px-3.5 py-3 text-[13.5px] text-ink outline-none"
+                className="mt-2"
               />
             )}
           </>
         )}
 
-        <div className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-gray">
+        <label htmlFor="transaction-date" className="mb-2.5 mt-4 block text-[11px] font-semibold uppercase tracking-wider text-gray">
           Date
-        </div>
-        <input
-          type="date"
+        </label>
+        <TransactionDateInput
+          id="transaction-date"
           value={date}
           max={todayISO()}
           onChange={(e) => setDate(e.target.value)}
-          className="w-full rounded-[12px] border-[0.5px] border-gray-line bg-card px-3.5 py-3 text-[13.5px] text-ink outline-none"
         />
 
         <div className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-gray">
