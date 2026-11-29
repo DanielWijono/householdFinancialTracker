@@ -19,7 +19,7 @@ export default function TransactionsLoading() {
         ))}
       </div>
 
-      <Skeleton className="mx-5 mb-5 h-[68px] rounded-card" />
+      <Skeleton className="mx-5 mb-5 h-[122px] rounded-card min-[30rem]:h-[68px]" />
 
       <div className="space-y-3.5 px-5">
         {Array.from({ length: 2 }).map((_, g) => (

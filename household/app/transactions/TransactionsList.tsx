@@ -152,7 +152,7 @@ export default function TransactionsList({
         })}
       </div>
 
-      <div className="mx-5 mb-5 flex divide-x-[0.5px] divide-gray-line rounded-card border-[0.5px] border-gray-line bg-card px-[18px] py-3.5">
+      <div className="mx-5 mb-5 grid grid-cols-2 gap-y-3 rounded-card border-[0.5px] border-gray-line bg-card px-3 py-3.5 min-[30rem]:grid-cols-4 min-[30rem]:px-[18px]">
         <SummaryItem label="Total spent" value={totalSpent} />
         <SummaryItem label="Paid by Daniel" value={paidDaniel} colorClass="text-daniel" />
         <SummaryItem label="Paid by Adel" value={paidAdel} colorClass="text-adel" />
@@ -198,8 +198,8 @@ function SummaryItem({
   colorClass?: string;
 }) {
   return (
-    <div className="flex-1 px-1 text-center first:pl-0 last:pr-0">
-      <div className={`font-mono text-[15px] font-semibold ${colorClass ?? "text-ink"}`}>
+    <div className="border-gray-line px-1 text-center odd:border-e-[0.5px] min-[30rem]:border-e-[0.5px] min-[30rem]:first:pl-0 min-[30rem]:last:border-e-0 min-[30rem]:last:pr-0">
+      <div className={`break-words font-mono text-[15px] font-semibold ${colorClass ?? "text-ink"}`}>
         {new Intl.NumberFormat("id-ID").format(value)}
       </div>
       <div className="mt-0.5 text-[10.5px] text-gray">{label}</div>
