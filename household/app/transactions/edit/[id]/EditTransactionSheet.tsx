@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import ReimbursementRequesterField from "../../../../components/ReimbursementRequesterField";
 import type { Category } from "../../../../lib/categories";
-import type { Transaction } from "../../../../lib/mock-data";
+import type { Person, TransactionWithRequester } from "../../../../lib/mock-data";
+import { getReimbursementRequester } from "../../../../lib/reimbursement";
 import { createClient } from "../../../../lib/supabase/client";
-
-type Person = "daniel" | "adel" | "joint";
 
 const PAID_BY_META: Record<Person, { label: string; letter: string; color: string }> = {
   daniel: { label: "Daniel", letter: "D", color: "#0F6E56" },
@@ -31,10 +31,11 @@ export default function EditTransactionSheet({
   txn,
   categories,
 }: {
-  txn: Transaction;
+  txn: TransactionWithRequester;
   categories: Category[];
 }) {
   const router = useRouter();
+  const initialRequester = txn.paidBy === "joint" ? getReimbursementRequester(txn) : null;
   const [amount, setAmount] = useState(String(txn.amount));
   const [categoryId, setCategoryId] = useState(txn.categoryId);
   const [splitDaniel, setSplitDaniel] = useState(txn.splitDaniel);
@@ -43,6 +44,7 @@ export default function EditTransactionSheet({
   const [date, setDate] = useState(txn.date);
   const [reimbursed, setReimbursed] = useState(txn.reimbursed);
   const [reimbursedDate, setReimbursedDate] = useState(txn.reimbursedDate ?? todayISO());
+  const [reimbursementRequester, setReimbursementRequester] = useState(initialRequester);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -54,6 +56,7 @@ export default function EditTransactionSheet({
   const splitAdel = 100 - splitDaniel;
   const isGroceries = category.name === "Groceries";
   const isDonation = category.name === "Donation";
+  const requesterRequired = paidBy === "joint" && txn.paidBy !== "joint";
 
   function selectCategory(id: string) {
     setCategoryId(id);
@@ -94,6 +97,13 @@ export default function EditTransactionSheet({
       setError("Enter an amount first.");
       return;
     }
+    if (requesterRequired && !reimbursementRequester) {
+      setError("Select who requested the reimbursement.");
+      return;
+    }
+
+    const requester = paidBy === "joint" ? reimbursementRequester : null;
+    const updateRequester = paidBy !== "joint" || requester !== initialRequester;
 
     setSaving(true);
     const supabase = createClient();
@@ -112,6 +122,7 @@ export default function EditTransactionSheet({
         reimbursed: paidBy === "joint" ? reimbursed : false,
         reimbursed_date:
           paidBy === "joint" && reimbursed && reimbursedDate ? reimbursedDate : null,
+        ...(updateRequester && { reimbursement_requester: requester }),
       })
       .eq("id", txn.id);
 
@@ -272,6 +283,11 @@ export default function EditTransactionSheet({
             <div className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-gray">
               Reimbursement
             </div>
+            <ReimbursementRequesterField
+              value={reimbursementRequester}
+              onChange={setReimbursementRequester}
+              required={requesterRequired}
+            />
             <button
               type="button"
               onClick={() => setReimbursed((r) => !r)}
@@ -339,7 +355,7 @@ export default function EditTransactionSheet({
         >
           {deleting ? "Deleting…" : "Delete transaction"}
         </button>
-        {error && <p className="mt-2.5 text-center text-[12.5px] text-terracotta">{error}</p>}
+        {error && <p role="alert" className="mt-2.5 text-center text-[12.5px] text-terracotta">{error}</p>}
       </div>
     </div>
   );

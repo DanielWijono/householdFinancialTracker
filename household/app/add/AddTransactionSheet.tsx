@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import ReimbursementRequesterField from "../../components/ReimbursementRequesterField";
 import type { Category } from "../../lib/categories";
+import type { HouseholdMember, Person } from "../../lib/mock-data";
 import { createClient } from "../../lib/supabase/client";
 import ScanReceiptButton from "./ScanReceiptButton";
-
-type Person = "daniel" | "adel" | "joint";
 
 const PAID_BY_META: Record<Person, { label: string; letter: string; color: string }> = {
   daniel: { label: "Daniel", letter: "D", color: "#0F6E56" },
@@ -27,7 +27,10 @@ function todayISO() {
   return new Date(d.getTime() - tzOffsetMs).toISOString().slice(0, 10);
 }
 
-export default function AddTransactionSheet({ categories }: { categories: Category[] }) {
+export default function AddTransactionSheet({ categories, currentMember }: {
+  categories: Category[];
+  currentMember: HouseholdMember | null;
+}) {
   const router = useRouter();
   const [amount, setAmount] = useState(""); // raw digits, e.g. "125000"
   const [categoryId, setCategoryId] = useState(categories[0].id);
@@ -39,6 +42,7 @@ export default function AddTransactionSheet({ categories }: { categories: Catego
   const [date, setDate] = useState(todayISO());
   const [reimbursed, setReimbursed] = useState(false);
   const [reimbursedDate, setReimbursedDate] = useState(todayISO());
+  const [reimbursementRequester, setReimbursementRequester] = useState(currentMember);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [scanHint, setScanHint] = useState("");
@@ -91,6 +95,10 @@ export default function AddTransactionSheet({ categories }: { categories: Catego
       setError("Enter an amount first.");
       return;
     }
+    if (paidBy === "joint" && !reimbursementRequester) {
+      setError("Select who requested the reimbursement.");
+      return;
+    }
 
     setSaving(true);
     const supabase = createClient();
@@ -105,6 +113,7 @@ export default function AddTransactionSheet({ categories }: { categories: Catego
       reimbursed: paidBy === "joint" ? reimbursed : false,
       reimbursed_date:
         paidBy === "joint" && reimbursed && reimbursedDate ? reimbursedDate : null,
+      reimbursement_requester: paidBy === "joint" ? reimbursementRequester : null,
     });
     if (insertError) {
       setSaving(false);
@@ -256,6 +265,11 @@ export default function AddTransactionSheet({ categories }: { categories: Catego
             <div className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-gray">
               Reimbursement
             </div>
+            <ReimbursementRequesterField
+              value={reimbursementRequester}
+              onChange={setReimbursementRequester}
+              required
+            />
             <button
               type="button"
               onClick={() => setReimbursed((r) => !r)}
@@ -316,7 +330,7 @@ export default function AddTransactionSheet({ categories }: { categories: Catego
         >
           {saving ? "Saving…" : "Save transaction"}
         </button>
-        {error && <p className="mt-2.5 text-center text-[12.5px] text-terracotta">{error}</p>}
+        {error && <p role="alert" className="mt-2.5 text-center text-[12.5px] text-terracotta">{error}</p>}
       </div>
     </div>
   );

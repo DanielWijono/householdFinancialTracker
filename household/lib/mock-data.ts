@@ -1,6 +1,7 @@
 // Mock transactions/budgets/goals until Supabase is wired up (needs Auth first).
 
-export type Person = "daniel" | "adel" | "joint";
+export type HouseholdMember = "daniel" | "adel";
+export type Person = HouseholdMember | "joint";
 
 export type Transaction = {
   id: string;
@@ -13,7 +14,11 @@ export type Transaction = {
   date: string; // ISO date
   reimbursed: boolean;
   reimbursedDate: string | null; // ISO date, set only when reimbursed
-  createdBy: "daniel" | "adel" | null; // which member logged it; null = unknown
+  createdBy: HouseholdMember | null; // which member logged it; null = unknown
+};
+
+export type TransactionWithRequester = Transaction & {
+  reimbursementRequester: HouseholdMember | null;
 };
 
 export const transactions: Transaction[] = [

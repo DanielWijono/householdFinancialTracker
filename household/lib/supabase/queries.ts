@@ -1,14 +1,26 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Category } from "../categories";
-import type { Budget, Goal, JointContribution, Transaction } from "../mock-data";
+import type { Budget, Goal, HouseholdMember, JointContribution, Transaction, TransactionWithRequester } from "../mock-data";
 
-// PostgREST embeds `creator:household_users(name)` as either an object or a
-// single-element array depending on how it infers the relationship. Normalise
-// both to the member name.
-function creatorName(creator: unknown): "daniel" | "adel" | null {
-  const c = Array.isArray(creator) ? creator[0] : creator;
-  const name = (c as { name?: string } | null | undefined)?.name;
+const TRANSACTION_COLUMNS = "id, category_id, amount, paid_by, split_daniel, split_adel, note, date, reimbursed, reimbursed_date, created_by, creator:household_users(name), reimbursement_requester";
+
+// PostgREST may embed the creator relationship as an object or a one-row array.
+function householdMemberName(member: unknown): HouseholdMember | null {
+  const row = Array.isArray(member) ? member[0] : member;
+  const name = (row as { name?: string } | null | undefined)?.name;
   return name === "daniel" || name === "adel" ? name : null;
+}
+
+export async function getCurrentHouseholdMember(supabase: SupabaseClient): Promise<HouseholdMember | null> {
+  const { data: session } = await supabase.auth.getClaims();
+  if (!session?.claims.sub) return null;
+
+  const { data } = await supabase
+    .from("household_users")
+    .select("name")
+    .eq("id", session.claims.sub)
+    .maybeSingle();
+  return householdMemberName(data);
 }
 
 function monthRange(monthStart: Date) {
@@ -37,13 +49,11 @@ export async function getCategories(supabase: SupabaseClient): Promise<Category[
 export async function getTransactionsForMonth(
   supabase: SupabaseClient,
   monthStart: Date,
-): Promise<Transaction[]> {
+): Promise<TransactionWithRequester[]> {
   const { start, end } = monthRange(monthStart);
   const { data, error } = await supabase
     .from("transactions")
-    .select(
-      "id, category_id, amount, paid_by, split_daniel, split_adel, note, date, reimbursed, reimbursed_date, created_by, creator:household_users(name)",
-    )
+    .select(TRANSACTION_COLUMNS)
     .gte("date", start)
     .lt("date", end)
     .order("date", { ascending: false });
@@ -60,17 +70,18 @@ export async function getTransactionsForMonth(
     date: t.date,
     reimbursed: t.reimbursed ?? false,
     reimbursedDate: t.reimbursed_date ?? null,
-    createdBy: creatorName(t.creator),
+    createdBy: householdMemberName(t.creator),
+    reimbursementRequester: t.reimbursement_requester ?? null,
   }));
 }
 
 // Keep reading until empty: a server may cap responses below our page size.
-export async function getAwaitingReimbursements(supabase: SupabaseClient): Promise<Transaction[]> {
-  const transactions: Transaction[] = [];
+export async function getAwaitingReimbursements(supabase: SupabaseClient): Promise<TransactionWithRequester[]> {
+  const transactions: TransactionWithRequester[] = [];
   for (;;) {
     const { data, error } = await supabase
       .from("transactions")
-      .select("id, category_id, amount, paid_by, split_daniel, split_adel, note, date, reimbursed, reimbursed_date, created_by, creator:household_users(name)")
+      .select(TRANSACTION_COLUMNS)
       .eq("paid_by", "joint")
       .eq("reimbursed", false)
       .order("date", { ascending: true })
@@ -81,7 +92,8 @@ export async function getAwaitingReimbursements(supabase: SupabaseClient): Promi
       id: t.id, categoryId: t.category_id, amount: Number(t.amount),
       paidBy: t.paid_by, splitDaniel: t.split_daniel, splitAdel: t.split_adel,
       note: t.note ?? "", date: t.date, reimbursed: t.reimbursed,
-      reimbursedDate: t.reimbursed_date ?? null, createdBy: creatorName(t.creator),
+      reimbursedDate: t.reimbursed_date ?? null, createdBy: householdMemberName(t.creator),
+      reimbursementRequester: t.reimbursement_requester ?? null,
     })));
     // Stop only on an empty page: the server's max_rows may cap pages below
     // 500, so a short page doesn't prove we've reached the end.
@@ -92,12 +104,10 @@ export async function getAwaitingReimbursements(supabase: SupabaseClient): Promi
 export async function getTransactionById(
   supabase: SupabaseClient,
   id: string,
-): Promise<Transaction | null> {
+): Promise<TransactionWithRequester | null> {
   const { data, error } = await supabase
     .from("transactions")
-    .select(
-      "id, category_id, amount, paid_by, split_daniel, split_adel, note, date, reimbursed, reimbursed_date, created_by, creator:household_users(name)",
-    )
+    .select(TRANSACTION_COLUMNS)
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -114,7 +124,8 @@ export async function getTransactionById(
     date: data.date,
     reimbursed: data.reimbursed ?? false,
     reimbursedDate: data.reimbursed_date ?? null,
-    createdBy: creatorName(data.creator),
+    createdBy: householdMemberName(data.creator),
+    reimbursementRequester: data.reimbursement_requester ?? null,
   };
 }
 

@@ -44,18 +44,43 @@ function database(rows, cap = 500) {
     return query;
   } };
 }
-const { getAwaitingReimbursements } = load('lib/supabase/queries.ts');
+const { getAwaitingReimbursements, getCurrentHouseholdMember } = load('lib/supabase/queries.ts');
+const reimbursement = load('lib/reimbursement.ts');
+const link = { default: ({ children, ...props }) => React.createElement('a', props, children) };
 const row = (id, date, extra = {}) => ({ id, date, amount: '1000', paid_by: 'joint', reimbursed: false, category_id: 'food', ...extra });
 
 test('all months, stable oldest-first order, and reimbursement eligibility', async () => {
   const result = await getAwaitingReimbursements(database([
-    row('b', '2026-09-01'), row('z', '2025-01-01'), row('a', '2026-09-01'),
+    row('b', '2026-09-01'), row('z', '2025-01-01'),
+    row('a', '2026-09-01', { reimbursement_requester: 'adel', creator: { name: 'daniel' } }),
     row('paid', '2024-01-01', { reimbursed: true }),
     row('personal', '2024-01-01', { paid_by: 'daniel' }),
     row('adel', '2024-01-01', { paid_by: 'adel' }),
   ]));
   assert.deepEqual(result.map(t => t.id), ['z', 'a', 'b']);
+  assert.deepEqual(result.map(t => t.reimbursementRequester), [null, 'adel', null]);
+  assert.equal(result[1].createdBy, 'daniel');
   assert.equal(result.reduce((sum, t) => sum + t.amount, 0), 3000);
+});
+
+test('looks up the requester default by the signed-in account', async () => {
+  let accountId = 'daniel-id';
+  const members = { 'daniel-id': { name: 'daniel' }, 'adel-id': { name: 'adel' } };
+  const client = {
+    auth: { getClaims: async () => ({ data: { claims: { sub: accountId } } }) },
+    from(table) {
+      assert.equal(table, 'household_users');
+      return { select: () => ({ eq(column, id) {
+        assert.equal(column, 'id');
+        return { maybeSingle: async () => ({ data: members[id] ?? null }) };
+      } }) };
+    },
+  };
+  assert.equal(await getCurrentHouseholdMember(client), 'daniel');
+  accountId = 'adel-id';
+  assert.equal(await getCurrentHouseholdMember(client), 'adel');
+  accountId = 'unmapped-id';
+  assert.equal(await getCurrentHouseholdMember(client), null);
 });
 
 test('reads beyond 1000 rows and respects smaller server caps', async () => {
@@ -75,7 +100,7 @@ test('query failures are surfaced instead of showing an empty queue', async () =
 });
 
 test('mark, refresh, undo and failed saves preserve correct data', async () => {
-  const rows = [row('one', '2025-02-01')];
+  const rows = [row('one', '2025-02-01', { reimbursement_requester: 'adel' })];
   const invalidated = [];
   let fail = false;
   const query = {
@@ -93,32 +118,67 @@ test('mark, refresh, undo and failed saves preserve correct data', async () => {
   });
   assert.equal((await setReimbursed('one', '2026-09-07')).error, null);
   assert.equal(rows[0].reimbursed_date, '2026-09-07');
+  assert.equal(rows[0].reimbursement_requester, 'adel');
   assert.deepEqual(await getAwaitingReimbursements(database(rows)), []);
   assert.deepEqual(invalidated, ['/', '/transactions', '/joint-spending', '/reimbursements']);
   assert.equal((await setReimbursed('one', null)).error, null);
   assert.equal(rows[0].reimbursed_date, null);
-  assert.equal((await getAwaitingReimbursements(database(rows))).length, 1);
+  assert.deepEqual((await getAwaitingReimbursements(database(rows))).map(t => t.reimbursementRequester), ['adel']);
   fail = true;
   assert.ok((await setReimbursed('one', '2026-09-07')).error);
   assert.equal((await getAwaitingReimbursements(database(rows))).length, 1);
   assert.ok((await setReimbursed('one', 'bad-date')).error);
 });
 
-test('queue renders full dates, amounts, accessible actions and empty state', () => {
+test('queue renders requesters, full dates, amounts, accessible actions and empty state', () => {
   const { default: Queue } = load('app/reimbursements/ReimbursementQueue.tsx', {
-    'next/link': { default: ({ children, ...props }) => React.createElement('a', props, children) },
+    'next/link': link,
+    '../../lib/reimbursement': reimbursement,
     '../../lib/settlement': { formatIDR: amount => `Rp ${amount}` },
     './actions': { setReimbursed: async () => ({ error: null }) },
   });
+  const transaction = { date: '2025-01-02', amount: 1000, categoryId: 'food' };
   const html = renderToStaticMarkup(React.createElement(Queue, {
-    transactions: [{ id: 'a', date: '2025-01-02', amount: 1000, note: 'Groceries', categoryId: 'food' }],
+    transactions: [
+      { ...transaction, id: 'a', note: 'Groceries', createdBy: 'daniel', reimbursementRequester: 'adel' },
+      { ...transaction, id: 'b', note: 'Lunch', createdBy: 'daniel', reimbursementRequester: null },
+      { ...transaction, id: 'c', note: 'Dinner', createdBy: null, reimbursementRequester: null },
+    ],
     categories: [{ id: 'food', name: 'Food', icon: '🍎' }],
   }));
   assert.match(html, /Jan 2, 2025/);
+  assert.match(html, /Groceries[\s\S]*?Requested by Adel[\s\S]*?<\/article>/);
+  assert.match(html, /Lunch[\s\S]*?Requested by Daniel[\s\S]*?<\/article>/);
+  assert.match(html, /Dinner[\s\S]*?Requester unknown[\s\S]*?<\/article>/);
   assert.match(html, /Mark reimbursed/);
   assert.match(html, /Rp 1000/);
   assert.match(html, /aria-busy="false"/);
   const empty = renderToStaticMarkup(React.createElement(Queue, { transactions: [], categories: [] }));
   assert.match(empty, /All caught up—no reimbursements awaiting payment/);
   assert.doesNotMatch(empty, /Mark reimbursed/);
+});
+
+test('transactions show the requester of paid and pending joint rows separately from the logger', () => {
+  const { default: TransactionsList } = load('app/transactions/TransactionsList.tsx', {
+    'next/link': link,
+    '../../components/ReimbursementShortcut': { default: () => null },
+    '../../lib/reimbursement': reimbursement,
+  });
+  const today = new Date(2025, 0, 2);
+  const joint = { categoryId: 'food', date: '2025-01-02', amount: 1000, paidBy: 'joint', createdBy: 'daniel' };
+  const html = renderToStaticMarkup(React.createElement(TransactionsList, {
+    categories: [{ id: 'food', name: 'Food', icon: '🍎' }],
+    transactions: [
+      { ...joint, id: 'paid', reimbursementRequester: 'adel', reimbursed: true },
+      { ...joint, id: 'legacy', reimbursementRequester: null, reimbursed: false },
+      { ...joint, id: 'unattributed', createdBy: null, reimbursementRequester: null, reimbursed: false },
+    ],
+    awaiting: [],
+    today,
+    monthDate: today,
+  }));
+  assert.match(html, /✓ Reimbursed<\/span>.*Requested by Adel/);
+  assert.match(html, /Logged by.*Daniel/);
+  assert.match(html, /Requested by Daniel/);
+  assert.match(html, /Requester unknown/);
 });

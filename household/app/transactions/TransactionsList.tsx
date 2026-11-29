@@ -4,9 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import ReimbursementShortcut from "../../components/ReimbursementShortcut";
 import type { Category } from "../../lib/categories";
-import type { Transaction } from "../../lib/mock-data";
+import type { Transaction, TransactionWithRequester } from "../../lib/mock-data";
+import { getReimbursementRequester, HOUSEHOLD_MEMBER_LABELS, reimbursementRequesterLabel } from "../../lib/reimbursement";
 
-const PERSON_LABEL = { daniel: "Daniel", adel: "Adel", joint: "Joint Account" } as const;
+const PERSON_LABEL = { ...HOUSEHOLD_MEMBER_LABELS, joint: "Joint Account" } as const;
 const PERSON_BADGE: Record<keyof typeof PERSON_LABEL, string> = {
   daniel: "#0F6E56",
   adel: "#B4637A",
@@ -50,8 +51,8 @@ function matchesFilter(t: Transaction, filter: Filter, categoryOf: (id: string) 
 
 // Day totals computed client-side from the already-fetched page of
 // transactions — fine at this volume; revisit if pagination goes cursor-based.
-function groupByDay(txns: Transaction[], today: Date) {
-  const groups = new Map<string, Transaction[]>();
+function groupByDay(txns: TransactionWithRequester[], today: Date) {
+  const groups = new Map<string, TransactionWithRequester[]>();
   for (const t of txns) {
     const label = dayLabel(t.date, today);
     if (!groups.has(label)) groups.set(label, []);
@@ -69,7 +70,7 @@ export default function TransactionsList({
 }: {
   awaiting: Transaction[];
   categories: Category[];
-  transactions: Transaction[];
+  transactions: TransactionWithRequester[];
   today: Date;
   monthDate: Date;
 }) {
@@ -206,8 +207,10 @@ function SummaryItem({
   );
 }
 
-function TxnRow({ txn, category }: { txn: Transaction; category: Category }) {
+function TxnRow({ txn, category }: { txn: TransactionWithRequester; category: Category }) {
   const badgeLetter = { daniel: "D", adel: "A", joint: "J" }[txn.paidBy];
+  const isJoint = txn.paidBy === "joint";
+  const requester = isJoint ? getReimbursementRequester(txn) : null;
 
   return (
     <Link
@@ -230,9 +233,9 @@ function TxnRow({ txn, category }: { txn: Transaction; category: Category }) {
             {PERSON_LABEL[txn.paidBy]} · {category.isPersonal ? "Personal" : category.name}
           </span>
         </div>
-        {(txn.paidBy === "joint" || txn.createdBy) && (
+        {(isJoint || txn.createdBy) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            {txn.paidBy === "joint" &&
+            {isJoint &&
               (txn.reimbursed ? (
                 <span className="rounded-full bg-gold-bg px-2 py-0.5 text-[10.5px] font-medium text-gold-text">
                   ✓ Reimbursed
@@ -242,8 +245,15 @@ function TxnRow({ txn, category }: { txn: Transaction; category: Category }) {
                   Awaiting reimbursement
                 </span>
               ))}
-            {txn.createdBy && (
-              <span className="text-[11px] text-gray">by {PERSON_LABEL[txn.createdBy]}</span>
+            {isJoint && (
+              <span className="text-xs font-medium text-ink-soft">
+                {reimbursementRequesterLabel(requester)}
+              </span>
+            )}
+            {txn.createdBy && txn.createdBy !== requester && (
+              <span className={`text-[11px] ${isJoint ? "text-ink-soft" : "text-gray"}`}>
+                {isJoint ? "Logged by" : "by"} {PERSON_LABEL[txn.createdBy]}
+              </span>
             )}
           </div>
         )}
